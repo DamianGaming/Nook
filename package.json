@@ -1,0 +1,28 @@
+{
+  "name": "nook",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test:unit": "node tests/unit/timezone.mjs && node tests/unit/fx.mjs && node tests/unit/search.mjs && node tests/unit/trim.mjs && node tests/unit/groupSpec.mjs",
+    "test:webhook": "node tests/webhook/run.mjs",
+    "test:ui": "node tests/ui/run.mjs",
+    "test:db": "bash supabase/tests/smoke.sh",
+    "bundle:sql": "python3 scripts/bundle_sql.py"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.0",
+    "@supabase/supabase-js": "^2.45.0",
+    "emojibase-data": "^18.0.0",
+    "livekit-client": "^2.23.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.1",
+    "vite": "^5.4.0"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "appId": "app.nook.chat",
+  "appName": "Nook",
+  "webDir": "../dist",
+  "backgroundColor": "#0b0c12",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "allowsLinkPreview": false,
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "SplashScreen": { "launchAutoHide": true, "launchShowDuration": 600, "backgroundColor": "#0b0c12" },
+    "Keyboard": { "resize": "native", "resizeOnFullScreen": true },
+    "StatusBar": { "style": "DARK", "backgroundColor": "#0b0c12" }
+  }
+}

@@ -1,0 +1,93 @@
+name: Build iPhone app
+# Builds Nook for iPhone and iPad on GitHub's Mac machines, nothing to install on your side.
+#  - Press "Run workflow" (or push to main/master): builds an UNSIGNED app and attaches it to the run as "Nook-ios-unsigned".
+#    Install that file with AltStore, Sideloadly or your own Apple developer account (see IOS_APP.md).
+#  - To get a signed build for TestFlight, add the optional signing secrets listed in IOS_APP.md.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths: ['ios-app/**', 'src/**', 'public/**', '.github/workflows/ios.yml']
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-14
+    env:
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
+      VITE_COMPANY_NAME: ${{ vars.VITE_COMPANY_NAME }}
+      VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the Nook project folder
+        # Works whether the project is at the top of the repository or inside a folder (like "nook").
+        run: |
+          cfg=$(find . -type f -path '*/ios-app/capacitor.config.json' -not -path '*/node_modules/*' | head -1)
+          if [ -z "$cfg" ]; then
+            echo "::error::Could not find ios-app/ anywhere in the repository. Upload the whole 'ios-app' folder from nook.zip (see IOS_APP.md), then run this again."
+            exit 1
+          fi
+          root=$(dirname "$(dirname "$cfg")")
+          echo "Project folder: $root"
+          echo "NOOK_ROOT=$root" >> "$GITHUB_ENV"
+
+      - name: Check the Supabase keys are set
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "::error::Add the secrets VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY (Settings > Secrets and variables > Actions > New repository secret), then run this again."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build the website
+        working-directory: ${{ env.NOOK_ROOT }}
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Install the iPhone app tools
+        working-directory: ${{ env.NOOK_ROOT }}/ios-app
+        run: npm install --no-audit --no-fund
+
+      - name: Create the Xcode project
+        working-directory: ${{ env.NOOK_ROOT }}/ios-app
+        run: |
+          npx cap add ios
+          mkdir -p assets
+          sips -z 1024 1024 ../public/icon-512.png --out assets/icon-only.png >/dev/null
+          cp assets/icon-only.png assets/icon-foreground.png
+          cp assets/icon-only.png assets/icon-background.png
+          npx capacitor-assets generate --ios --iconBackgroundColor '#0b0c12' --splashBackgroundColor '#0b0c12' || echo "Icon generation skipped"
+          npx cap sync ios
+
+      - name: Allow camera, microphone and photos
+        working-directory: ${{ env.NOOK_ROOT }}/ios-app/ios/App/App
+        run: |
+          plist=Info.plist
+          add() { /usr/libexec/PlistBuddy -c "Add :$1 string $2" "$plist" 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :$1 $2" "$plist"; }
+          add NSCameraUsageDescription "Nook uses the camera for video calls and to take pictures to send."
+          add NSMicrophoneUsageDescription "Nook uses the microphone for voice and video calls and voice messages."
+          add NSPhotoLibraryUsageDescription "Nook lets you pick pictures and videos to send."
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$plist" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes: string audio" "$plist" 2>/dev/null || true
+
+      - name: Build the app (unsigned)
+        working-directory: ${{ env.NOOK_ROOT }}/ios-app/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/Nook.app
+          zip -qry Nook-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nook-ios-unsigned
+          path: ${{ env.NOOK_ROOT }}/ios-app/ios/App/Nook-unsigned.ipa
+          if-no-files-found: error
